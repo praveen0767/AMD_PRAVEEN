@@ -1,0 +1,63 @@
+steps:
+  # 1. Build and push whyby-ai (FastAPI)
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/whyby-ai', './services/ai']
+    id: 'build-ai'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/whyby-ai']
+    id: 'push-ai'
+    waitFor: ['build-ai']
+
+  # 2. Build and push whyby-web (Next.js)
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/whyby-web', './apps/web']
+    id: 'build-web'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/whyby-web']
+    id: 'push-web'
+    waitFor: ['build-web']
+
+  # 3. Deploy to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'whyby-ai'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/whyby-ai'
+      - '--region'
+      - 'asia-south1'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+    id: 'deploy-ai'
+    waitFor: ['push-ai']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'whyby-web'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/whyby-web'
+      - '--region'
+      - 'asia-south1'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--set-env-vars'
+      - 'NEXT_PUBLIC_AI_API_URL=https://whyby-ai-root-opus-493610-f3.a.run.app'
+    id: 'deploy-web'
+    waitFor: ['push-web', 'deploy-ai']
+
+images:
+  - 'gcr.io/$PROJECT_ID/whyby-ai'
+  - 'gcr.io/$PROJECT_ID/whyby-web'
+
+timeout: '1200s'
+options:
+  logging: CLOUD_LOGGING_ONLY
